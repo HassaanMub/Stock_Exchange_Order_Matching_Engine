@@ -261,6 +261,15 @@ class TradeLog{
         }
         return trades;
     }
+    // For Each Function to Iterate Over Trades while saving
+    template <typename Function>
+    void forEach(Function action) const {
+        Node* current = head;
+        while (current != nullptr) {
+            action(current->trade);
+            current = current->next;
+        }
+    }
 };
 
 // Incoming Order Queue
@@ -624,6 +633,87 @@ class MatchingEngine{
     }
 };
 
+// Custom Linked List For Orders
+class LinkedList{
+    private:
+    class Node{
+    public:
+        Order* order;
+        Node* next;
+        Node(Order* o) : order(o), next(nullptr) {}
+    };
+    Node* head;
+    Node* tail;
+public:
+    LinkedList() : head(nullptr), tail(nullptr) {}
+    bool empty() const { return head == nullptr; }
+    void push_back(Order* order){
+        Node* newNode = new Node(order);
+        if(empty()){
+            head = tail = newNode;
+        } else {
+            tail->next = newNode;
+            tail = newNode;
+        }
+   }
+   int size() const {
+        int count = 0;
+        Node* current = head;
+        while(current){
+            count++;
+            current = current->next;
+        }
+        return count;
+    }
+    void pop_back(){
+        if(empty()) return;
+        if(head == tail){
+            delete head;
+            head = tail = nullptr;
+        } else {
+            Node* current = head;
+            while(current->next != tail){
+                current = current->next;
+            }
+            delete tail;
+            tail = current;
+            tail->next = nullptr;
+        }
+    }
+    void destruct(){
+        while(!empty()){
+            pop_back();
+        }
+    }
+    Order* search(int orderID){
+        Node* current = head;
+        while(current){
+            if(current->order->getOrderID() == orderID){
+                return current->order;
+            }
+            current = current->next;
+        }
+        return nullptr;
+    }
+    template <typename Function>
+    void forEach(Function action) {
+        Node* current = head;
+        while(current != nullptr){
+            action(current->order);
+            current = current->next;
+        }
+    }
+    ~LinkedList() {
+        Node* current = head;
+        while (current != nullptr) {
+            Node* next = current->next;
+            delete current;
+            current = next;
+        }
+        head = tail = nullptr;
+    }
+};
+
 // Handles Incoming Orders
 class OrderManager{
     private:
@@ -631,7 +721,7 @@ class OrderManager{
     OrderQueue* incomingOrders;
     HashTable* orderTable;
     MatchingEngine* engine;
-    vector<Order*> allOrders;
+    LinkedList allOrders;
     OrderManager(){
         incomingOrders = new OrderQueue();
         orderTable = new HashTable();
@@ -641,9 +731,8 @@ class OrderManager{
         delete incomingOrders; 
         delete orderTable; 
         delete engine;
-        for(Order* order : allOrders) {
-            delete order;
-        }
+        // Replace with destruct() if using LinkedList
+        allOrders.destruct();
     }
     void restoreOrder(Order* order){
         allOrders.push_back(order);
@@ -688,12 +777,7 @@ class OrderManager{
         return orderTable->search(orderID);
     }
     Order* findOrderInAllOrders(int orderID){
-        for(Order* order : allOrders){
-            if(order->getOrderID() == orderID){
-                return order;
-            }
-        }
-        return nullptr;
+        return allOrders.search(orderID);
     }
 };
 
@@ -730,7 +814,7 @@ class FileHandler{
             printf("Could Not Open Orders File!\n");
             return;
         }
-        for(Order* order : manager->allOrders){
+        manager->allOrders.forEach([&](Order* order) {
             file <<order->getOrderID()<<separator
                  <<order->getUser()->getUserID()<<separator
                  <<(order->type == OrderType::BUY ? "BUY" : "SELL")<<separator
@@ -739,7 +823,7 @@ class FileHandler{
                  <<order->getRemainingShares()<<separator
                  <<order->getSequenceNumber()<<separator
                  <<order->isActive()<<"\n";
-        }
+        });
         file.close();
     }
     // Save Trades
@@ -749,15 +833,14 @@ class FileHandler{
             printf("Could Not Open Trades File!\n");
             return;
         }
-        vector<Trade*> trades = manager->engine->tradeLog->getAllTrades();
-        for(Trade* trade : trades) {
+        manager->engine->tradeLog->forEach([&](Trade* trade) {
             file << trade->getTradeID() << separator
                  << trade->getBuyOrder()->getOrderID() << separator
                  << trade->getSellOrder()->getOrderID() << separator
                  << trade->getExecutionPrice() << separator
                  << trade->getTradedShares() << separator
                  << trade->getExecutionTime() << "\n";
-        }
+        });
         file.close();
     }
     // Save All Data
