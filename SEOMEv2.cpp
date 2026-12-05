@@ -5,13 +5,12 @@
 #include <cstdlib>      // Used
 #include <cctype>       // Used
 #include <ctime>        // Used
-#include <math.h>
-#include <cmath>
-#include <limits>
-#include <iomanip>
-#include <vector>       // Used
+// #include <math.h>
+// #include <cmath>
+// #include <limits>
+#include <iomanip>      // Used
 #include <stdexcept>    // Used
-#include <algorithm>    // Used
+
 //Custom Header Files
 #include <utils.h>      // Used
 using namespace std;
@@ -55,6 +54,67 @@ class Account{
         }
         balance -= withD;
         return balance;
+    }
+};
+
+class UserLinkedList{
+    private: 
+    class Node{
+        public:
+        User* user;
+        Node* next;
+        Node(User* u): user(u), next(nullptr) {}
+    };
+    Node* head;
+    Node* tail;
+    public:
+    UserLinkedList(): head(nullptr), tail(nullptr) {}
+    bool empty() const { return head == nullptr; }
+    void push_back(User* user){
+        Node* newNode = new Node(user);
+        if(empty()){
+            head = tail = newNode;
+        } else {
+            tail->next = newNode;
+            tail = newNode;
+        }
+    }
+    int size() const {
+        int count = 0;
+        Node* current = head;
+        while(current){
+            count++;
+            current = current->next;
+        }
+        return count;
+    }
+    void destruct(){
+        while(!empty()){
+            pop_back();
+        }
+    }
+    void pop_back(){
+        if(empty()) return;
+        if(head == tail){
+            delete head;
+            head = tail = nullptr;
+        } else {
+            Node* current = head;
+            while(current->next != tail){
+                current = current->next;
+            }
+            delete tail;
+            tail = current;
+            tail->next = nullptr;
+        }
+    }
+    template <typename Function>
+    void forEach(Function action) {
+        Node* current = head;
+        while(current != nullptr){
+            action(current->user);
+            current = current->next;
+        }
     }
 };
 
@@ -137,9 +197,13 @@ class Order{
     bool isActive() const { return active == true; }
     void reduceShares(int decShares) {
         if(decShares > remainingShares || decShares <= 0){
-            throw runtime_error("Reduced Share Amount must not be greater than Remaining Shares!\n");
+            cout<<"Reduced Share Amount must not be greater than Remaining Shares!\n";
         }
         remainingShares -= decShares;
+        // If Remaining Shares is 0, Mark Order as Inactive
+        if(remainingShares == 0){
+            active = false;
+        }
     }
     void cancelOrder() { active = false; }
     void displayOrder() const {
@@ -153,8 +217,8 @@ class Order{
     double getPrice() const { return price;}
     int getRemainingShares() const { return remainingShares; }
     int getSequenceNumber() const { return sequenceNumber; }
-    int getShares() const { return shares;} // Not Used Currently (NUC)
-    User* getUser() const { return user;} // Not Used Currently (NUC)
+    int getShares() const { return shares;}
+    User* getUser() const { return user;} 
 };
 // Static Members Declarations (SMD)
 int Order::idCounter = 100;
@@ -196,12 +260,12 @@ class Trade{
         if(tradeCounter <= id)
             tradeCounter = id + 1;
     }
-    int getTradeID() const { return tradeID; } // (NUC)
-    Order* getBuyOrder() const {return buyOrderID; } // (NUC)
-    Order* getSellOrder() const {return sellOrderID; } // (NUC)
-    double getExecutionPrice() const { return executionPrice; } // (NUC)
-    int getTradedShares() const { return tradedShares; } // (NUC)
-    time_t getExecutionTime() const { return executionTime; } // (NUC)
+    int getTradeID() const { return tradeID; }
+    Order* getBuyOrder() const {return buyOrderID; }
+    Order* getSellOrder() const {return sellOrderID; }
+    double getExecutionPrice() const { return executionPrice; }
+    int getTradedShares() const { return tradedShares; }
+    time_t getExecutionTime() const { return executionTime; }
     void displayTrade() const {
         cout<<"Trade ID: T"<<tradeID<<endl;
         cout<<"Buy Order: B"<<buyOrderID->getOrderID()<<endl;
@@ -225,7 +289,8 @@ class TradeLog{
     };
     public:
     Node* head;
-    TradeLog(){ head = nullptr; }
+    Node* tail;
+    TradeLog(){ head = nullptr; tail = nullptr; }
     ~TradeLog() {
         Node* temp;
         while (head != nullptr) {
@@ -240,6 +305,16 @@ class TradeLog{
         Node* newNode = new Node(trade);
         newNode->next = head;
         head = newNode;
+        if(tail == nullptr){ tail = newNode; }
+    }
+    void push_back(Trade* trade){
+        Node* newNode = new Node(trade);
+        if(isEmpty()){
+            head = tail = newNode;
+        } else {
+            tail->next = newNode;
+            tail = newNode;
+        }
     }
     void display(){
         if(isEmpty()){
@@ -251,15 +326,6 @@ class TradeLog{
             temp->trade->displayTrade();
             temp = temp->next;
         }
-    }
-    vector<Trade*> getAllTrades() {
-        vector<Trade*> trades;
-        Node* temp = head;
-        while(temp != nullptr){
-            trades.push_back(temp->trade);
-            temp = temp->next;
-        }
-        return trades;
     }
     // For Each Function to Iterate Over Trades while saving
     template <typename Function>
@@ -365,7 +431,7 @@ class OrderHeap{
     }
     Order* removeTop(){
         if(isEmpty())
-            throw runtime_error("Heap is Empty!\n");
+            cout<<"Heap is Empty!\n";
         Order* removed = heap[0];
         heapSize--;
         if(heapSize > 0){
@@ -375,17 +441,18 @@ class OrderHeap{
         return removed;
     }
     Order* getTop() const {
-        if (isEmpty())
-            throw runtime_error("Heap is Empty!\n");
+        if (isEmpty()){
+            cout<<"Heap is Empty!\n";
+        }
         return heap[0];
     }
     void heapifyUp(int index){
         while(index > 0){
             int parent = (index - 1) / 2;
             if(hasHigherPriority(heap[index], heap[parent])){
-                swap(heap[index], heap[parent]);
+                swapItems(heap[index], heap[parent]);
                 index = parent;
-            } else {
+            } else { 
                 break;
             }
         }
@@ -400,7 +467,7 @@ class OrderHeap{
             if(right < heapSize && hasHigherPriority(heap[right], heap[highest]))
                 highest = right;
             if(highest != index){
-                swap(heap[index], heap[highest]);
+                swapItems(heap[index], heap[highest]);
                 index = highest;
             } else {
                 break;
@@ -481,7 +548,7 @@ public:
         }
         return false;
     }
-    // Hash Table Display
+    // Hash Table Display (In Bucket Order)
     void display() const {
         for (int i = 0; i < SIZE; i++) {
             Node* temp = table[i];
@@ -517,27 +584,16 @@ class MatchingEngine{
         else
             sellHeap->insertOrder(order);
     }
-    void processOrder(Order* order){
+    void processOrder(Order* order, HashTable* table){
         // Check if Active or if 0 Shares
-        if(!(order->isActive()) || order->getRemainingShares() <= 0) {
-            return;
-        } 
+        if(!(order->isActive()) || order->getRemainingShares() <= 0) { return; } 
         // Check if Order is Buy Order
         if(order->type == OrderType::BUY){
             while(order->getRemainingShares() > 0 && !sellHeap->isEmpty()){
-                Order* topSell = nullptr;
-                try{
-                    Order* topSell = sellHeap->getTop();
-                } catch(runtime_error &e){
-                    cout<<"Error Occured: "<<e.what()<<endl;
-                }
+                Order* topSell = sellHeap->getTop();
                 // If top is inactive, remove it 
                 if(!topSell->isActive()){
-                    try{
-                        sellHeap->removeTop();
-                    } catch(runtime_error &e){
-                        cout<<"Error Occured: "<<e.what()<<endl;
-                    }
+                    sellHeap->removeTop();
                     continue;
                 }
                 // If Price Doesn't Match, Skip the Current Iteration
@@ -549,15 +605,13 @@ class MatchingEngine{
                     break;
                 }
                 // Remove Top & Match Orders
-                try{
-                    sellHeap->removeTop();
-                } catch(runtime_error &e){
-                    cout<<"Error Occured: "<<e.what()<<endl;
-                }
+                sellHeap->removeTop();
                 matchOrders(order, topSell, OrderType::BUY);
                 // Reinsert SELL if shares remain
                 if ((topSell->getRemainingShares() > 0) && (topSell->isActive())){
                     sellHeap->insertOrder(topSell);
+                } else {
+                    table->remove(topSell->getOrderID());
                 }
             }
             // Keep remaining BUY Shares in Buy Heap
@@ -568,19 +622,10 @@ class MatchingEngine{
         // Check if Order is Sell Order
         else if(order->type == OrderType::SELL){
             while(order->getRemainingShares() > 0 && !(buyHeap->isEmpty())){
-                Order* topBuy = nullptr;
-                try{
-                    Order* topBuy = buyHeap->getTop();
-                } catch(runtime_error &e){
-                    cout<<"Error Occured: "<<e.what()<<endl;
-                }
+                Order* topBuy = buyHeap->getTop();
                 // If top is inactive, remove it 
                 if(!topBuy->isActive()){
-                    try{
-                        buyHeap->removeTop();
-                    } catch(runtime_error &e){
-                        cout<<"Error Occured: "<<e.what()<<endl;
-                    }
+                    buyHeap->removeTop();
                     continue;
                 }
                 // If Price Doesn't Match, Skip the Current Iteration
@@ -592,15 +637,13 @@ class MatchingEngine{
                     break;
                 }
                 // Remove Top & Match Orders
-                try{
-                    buyHeap->removeTop();
-                } catch(runtime_error &e){
-                    cout<<"Error Occured: "<<e.what()<<endl;
-                }
+                buyHeap->removeTop();
                 matchOrders(topBuy, order, OrderType::SELL);
                 // Reinsert SELL if shares remain
                 if ((topBuy->getRemainingShares() > 0) && (topBuy->isActive())){
                     buyHeap->insertOrder(topBuy);
+                } else {
+                    table->remove(topBuy->getOrderID());
                 }
             }
             // Keep Remaining SELL Shares in Sell Heap
@@ -610,26 +653,18 @@ class MatchingEngine{
         }
     }
     void matchOrders(Order* buy, Order* sell, OrderType type){
-        int shareQuantity = min(buy->getRemainingShares(), sell->getRemainingShares());
+        int shareQuantity = minimum(buy->getRemainingShares(), sell->getRemainingShares());
         executeTrade(buy, sell, shareQuantity, type);
     }
     void executeTrade(Order* buy, Order* sell, int quantity, OrderType type){
-        Trade* newTrade = new Trade(buy, sell, (type == OrderType::BUY ? sell->getPrice() : buy->getPrice()), quantity);
-        try{
-            buy->reduceShares(quantity);
-        } catch(runtime_error &e){
-            cout<<"Error Occured: "<<e.what()<<endl;
-        }
-        try {
-            sell->reduceShares(quantity);
-        } catch(runtime_error &e){
-            cout<<"Error Occured: "<<e.what()<<endl;
-        }        
-        addTrade(newTrade);
+        double price = (type == OrderType::BUY ? sell->getPrice() : buy->getPrice());
+        buy->reduceShares(quantity);
+        sell->reduceShares(quantity);
+        addTrade(new Trade(buy, sell, price, quantity));
     }
     // Add Trade to TradeLog
     void addTrade(Trade* trade){
-        tradeLog->push_front(trade);
+        tradeLog->push_back(trade);
     }
 };
 
@@ -760,18 +795,19 @@ class OrderManager{
         while(!incomingOrders->isEmpty()){
             Order* order = incomingOrders->dequeue();
             // Process Each Order
-            engine->processOrder(order);
+            engine->processOrder(order, orderTable);
             if(order->getRemainingShares() == 0){
                 orderTable->remove(order->getOrderID());
             }
         }
     }
-    void cancelOrder(Order* order){
+    bool cancelOrder(Order* order){
         if(order == nullptr || !order->isActive() || order->getRemainingShares() <= 0) {
-            return;
+            return false;
         }
         orderTable->remove(order->getOrderID());
         order->cancelOrder();
+        return true;
     }
     Order* findOrder(int orderID){
         return orderTable->search(orderID);
@@ -793,18 +829,19 @@ class FileHandler{
     
     public:
     // Save Users
-    void saveUsers(const vector<User*> &users){
+    void saveUsers(UserLinkedList &users){
         ofstream file(userFilePath, ios::out | ios::trunc);
         if(!file.is_open()){
             printf("Could Not Open File!\n");
             return;
         }
-        for(User* user : users){
+        users.forEach([&](User* user) {
             file<<user->getUserID()<<separator
                 <<user->getName()<<separator
                 <<user->getPassword()<<separator
+                << fixed << setprecision(4) 
                 <<user->getUserBal()<<"\n";
-        }
+        });
         file.close();
     }
     // Save Orders
@@ -818,7 +855,8 @@ class FileHandler{
             file <<order->getOrderID()<<separator
                  <<order->getUser()->getUserID()<<separator
                  <<(order->type == OrderType::BUY ? "BUY" : "SELL")<<separator
-                 <<order->getPrice()<<separator
+                 << fixed << setprecision(4) 
+                 << order->getPrice() << separator
                  <<order->getShares()<<separator
                  <<order->getRemainingShares()<<separator
                  <<order->getSequenceNumber()<<separator
@@ -837,6 +875,7 @@ class FileHandler{
             file << trade->getTradeID() << separator
                  << trade->getBuyOrder()->getOrderID() << separator
                  << trade->getSellOrder()->getOrderID() << separator
+                 << fixed << setprecision(4) 
                  << trade->getExecutionPrice() << separator
                  << trade->getTradedShares() << separator
                  << trade->getExecutionTime() << "\n";
@@ -844,14 +883,14 @@ class FileHandler{
         file.close();
     }
     // Save All Data
-    void saveData(vector<User*>& users, OrderManager* manager) {
+    void saveData(UserLinkedList &users, OrderManager* manager) {
         saveUsers(users);
         saveOrders(manager);
         saveTrades(manager);
     }
 
     // Load Users
-    void loadUsers(vector<User*> &users){
+    void loadUsers(UserLinkedList &users){
         ifstream file(userFilePath);
         if(!file.is_open()){
             return;
@@ -875,7 +914,7 @@ class FileHandler{
         file.close();
     }
     // Load Orders
-    void loadOrders(OrderManager* manager, const vector<User*> &users){
+    void loadOrders(OrderManager* manager, UserLinkedList &users){
         ifstream file(orderFilePath);
         if(!file.is_open()){
             return;
@@ -893,12 +932,11 @@ class FileHandler{
             getline(ss, sequence, separator);
             getline(ss, active, separator);
             User* owner = nullptr;
-            for(User* user : users){
+            users.forEach([&](User* user) {
                 if(user->getUserID() == stoi(userID)){
                     owner = user;
-                    break;
                 }
-            }
+            });
             if(owner == nullptr) continue;
             OrderType orderType = (type == "BUY" ? OrderType::BUY : OrderType::SELL);
             Order* order = new Order(
@@ -920,7 +958,6 @@ class FileHandler{
         ifstream file(tradeFilePath);
         if(!file.is_open()) return;
         string line;
-        vector<Trade*> loadedTrades;
         while(getline(file, line)){
             stringstream ss(line);
             string id, buyID, sellID;
@@ -942,15 +979,12 @@ class FileHandler{
                 stoi(id),
                 static_cast<time_t>(stoll(timestamp))
             );
-            loadedTrades.push_back(trade);
+            manager->engine->tradeLog->push_back(trade);
         }
         file.close();
-        for(int i = static_cast<int>(loadedTrades.size()) - 1; i >= 0; i--){
-            manager->engine->tradeLog->push_front(loadedTrades[i]);
-        }
     }
     // Load All Data
-    void loadData(vector<User*>& users, OrderManager* manager) {
+    void loadData(UserLinkedList &users, OrderManager* manager) {
         loadUsers(users);
         loadOrders(manager, users);
         loadTrades(manager);
@@ -969,7 +1003,7 @@ class StockExchange{
     // Destructor
     ~StockExchange(){ delete manager; }
     // Stock Exchange Main Menu
-    void displayMenu(User* &loggedInUser, vector<User*> &users){
+    void displayMenu(User* &loggedInUser, UserLinkedList &users){
         printf("\n===Welcome %s===\n", loggedInUser->getName().c_str());
         printf("\n===Balance: %f===\n", loggedInUser->getUserBal());
         int ch, shares, searchOID;
@@ -1096,32 +1130,32 @@ class StockExchange{
     // Display Trade Logs
     void displayTradeHistory(){ manager->engine->tradeLog->display(); }
     // Load & Save Methods
-    void loadData(vector<User*> &users){ fileHandler.loadData(users, manager); }
-    void saveData(vector<User*> &users){ fileHandler.saveData(users, manager); }
+    void loadData(UserLinkedList &users){ fileHandler.loadData(users, manager); }
+    void saveData(UserLinkedList &users){ fileHandler.saveData(users, manager); }
 };
 
 
 // Forward Declarations
-void mainMenu(StockExchange &exc, vector<User*> &users);
-void createAccount(vector<User*> &users);
-User* login(vector<User*> &users);
+void mainMenu(StockExchange &exc, UserLinkedList &users);
+void createAccount(UserLinkedList &users);
+User* login(UserLinkedList &users);
 
 int main(){
-    vector<User*> users;
+    UserLinkedList users;
     {
         StockExchange exchange;
         exchange.loadData(users);
         mainMenu(exchange, users);
         exchange.saveData(users);
     }
-    for(User* user : users){ delete user; }
+    users.destruct();
     return 0;
 }
 
 // Global Defined Functions
 
 // Main Starting Menu
-void mainMenu(StockExchange &exc, vector<User*> &users){
+void mainMenu(StockExchange &exc, UserLinkedList &users){
     int ch;
     User* loggedInUser = nullptr;
     do{
@@ -1149,7 +1183,7 @@ void mainMenu(StockExchange &exc, vector<User*> &users){
     exc.displayMenu(loggedInUser, users);
 }
 // Register's a User
-void createAccount(vector<User*> &users){
+void createAccount(UserLinkedList &users){
     string n, p, cp;
     double bal;
     bool usernameFlag = false;
@@ -1158,11 +1192,11 @@ void createAccount(vector<User*> &users){
     getline(cin, n);
     // Verify Username
     if(users.size() == 0){
-        for(User* user : users){
+        users.forEach([&](User* user) {
             if(toLower(user->getName()) == toLower(n)){
                 usernameFlag = true;
             }
-        }
+        });
     }
     }while(!usernameFlag);
     do{
@@ -1188,21 +1222,20 @@ void createAccount(vector<User*> &users){
     users.push_back(newUser);
 }
 // Login a User
-User* login(vector<User*> &users){
+User* login(UserLinkedList &users){
     string n, p;
-    double bal;
     int exitChoice;
     do{
         printf("Enter Username: ");
         getline(cin, n);
         printf("Enter Password: ");
         getline(cin, p);
-        for(User* u : users){
+        users.forEach([&](User* u) {
             if(toLower(u->getName()) == toLower(n) && u->getPassword() == p){
                 printf("Logged In!\n");
                 return u;
             }
-        }
+        });
         printf("Invalid Credentials\n");
         printf("1. Try Again\n");
         printf("2. Exit\n");
