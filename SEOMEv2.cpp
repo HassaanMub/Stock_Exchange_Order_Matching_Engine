@@ -5,14 +5,12 @@
 #include <cstdlib>      // Used
 #include <cctype>       // Used
 #include <ctime>        // Used
-// #include <math.h>
-// #include <cmath>
-// #include <limits>
+#include <cstdio>       // Used
 #include <iomanip>      // Used
 #include <stdexcept>    // Used
 
 //Custom Header Files
-#include <utils.h>      // Used
+#include "utils.h"      // Used
 using namespace std;
 
 // Forward Class Declarations
@@ -57,6 +55,32 @@ class Account{
     }
 };
 
+// User Module
+class User{
+    private:
+    int userID;
+    string name;
+    string pass;
+    Account account;
+    static int userCounter;
+    public:
+    // Basic Constructor
+    User(string n = "Guest", string password = "123", double initialBalance = 0.0): userID(userCounter++), name(n), pass(password), account(initialBalance) {}
+    // Restoring Constructor
+    User(int id, string n, string password, double balance): userID(id), name(n), pass(password), account(balance){
+        if(userCounter <= id) userCounter = id + 1;
+    }
+    int getUserID(){ return userID; }
+    string getName(){ return name; }
+    string getPassword(){ return pass; }
+    double getUserBal() { return account.getBal(); }
+    void userDeposit(double amount){ account.deposit(amount); }
+    double userWithdraw(double withD){ return account.withdraw(withD); }
+};
+// Static Members Declarations (SMD)
+int User::userCounter = 1;
+
+// User Linked List
 class UserLinkedList{
     private: 
     class Node{
@@ -88,11 +112,6 @@ class UserLinkedList{
         }
         return count;
     }
-    void destruct(){
-        while(!empty()){
-            pop_back();
-        }
-    }
     void pop_back(){
         if(empty()) return;
         if(head == tail){
@@ -116,32 +135,16 @@ class UserLinkedList{
             current = current->next;
         }
     }
-};
-
-// User Module
-class User{
-    private:
-    int userID;
-    string name;
-    string pass;
-    Account account;
-    static int userCounter;
-    public:
-    // Basic Constructor
-    User(string n = "Guest", string password = "123", double initialBalance = 0.0): userID(userCounter++), name(n), pass(password), account(initialBalance) {}
-    // Restoring Constructor
-    User(int id, string n, string password, double balance): userID(id), name(n), pass(password), account(balance){
-        if(userCounter <= id) userCounter = id + 1;
+    void destruct(){
+        while(!empty()){
+            Node* next = head->next;
+            delete head->user;
+            delete head;
+            head = next;
+        }
     }
-    int getUserID(){ return userID; }
-    string getName(){ return name; }
-    string getPassword(){ return pass; }
-    double getUserBal() { return account.getBal(); }
-    void userDeposit(double amount){ account.deposit(amount); }
-    double userWithdraw(double withD){ return account.withdraw(withD); }
+    ~UserLinkedList() { destruct(); }
 };
-// Static Members Declarations (SMD)
-int User::userCounter = 1;
 
 // Represents an Individual Order
 class Order{
@@ -198,6 +201,7 @@ class Order{
     void reduceShares(int decShares) {
         if(decShares > remainingShares || decShares <= 0){
             cout<<"Reduced Share Amount must not be greater than Remaining Shares!\n";
+            return;
         }
         remainingShares -= decShares;
         // If Remaining Shares is 0, Mark Order as Inactive
@@ -372,15 +376,19 @@ class OrderQueue{
         }
     }
     Order* dequeue(){
-        if(isEmpty())
-            throw runtime_error("OrderQueue is Empty!\n");
-        Node* temp = front;
-        Order* result = temp->order;
-        front = front->next;
-        if(front == nullptr)
-            rear = nullptr;
-        delete temp;
-        return result;
+        if(isEmpty()){
+            cout<<"Queue is Empty!\n";
+            return nullptr;
+        } else {
+            Node* temp = front;
+            Order* result = temp->order;
+            front = front->next;
+            if(front == nullptr){
+                rear = nullptr;
+            }
+            delete temp;
+            return result;
+        }
     }
 };
 
@@ -430,8 +438,10 @@ class OrderHeap{
         heapSize++;
     }
     Order* removeTop(){
-        if(isEmpty())
+        if(isEmpty()){
             cout<<"Heap is Empty!\n";
+            return nullptr;
+        }
         Order* removed = heap[0];
         heapSize--;
         if(heapSize > 0){
@@ -443,6 +453,7 @@ class OrderHeap{
     Order* getTop() const {
         if (isEmpty()){
             cout<<"Heap is Empty!\n";
+            return nullptr;
         }
         return heap[0];
     }
@@ -475,7 +486,6 @@ class OrderHeap{
         }
     }
     bool isEmpty() const { return heapSize == 0; }
-    // int getSize() const { return heapSize; } // (NUC)
 };
 
 // Order ID Lookup for cancelation of Order's
@@ -589,6 +599,7 @@ class MatchingEngine{
         if(!(order->isActive()) || order->getRemainingShares() <= 0) { return; } 
         // Check if Order is Buy Order
         if(order->type == OrderType::BUY){
+            OrderQueue skipped;
             while(order->getRemainingShares() > 0 && !sellHeap->isEmpty()){
                 Order* topSell = sellHeap->getTop();
                 // If top is inactive, remove it 
@@ -602,7 +613,8 @@ class MatchingEngine{
                 }
                 // Skip Self Trading
                 if(order->getUser() == topSell->getUser()){
-                    break;
+                    skipped.enqueue(sellHeap->removeTop());
+                    continue;
                 }
                 // Remove Top & Match Orders
                 sellHeap->removeTop();
@@ -614,6 +626,10 @@ class MatchingEngine{
                     table->remove(topSell->getOrderID());
                 }
             }
+            // Reinsert Skipped Orders Back into Sell Heap
+            while(!skipped.isEmpty()){
+                sellHeap->insertOrder(skipped.dequeue());
+            }
             // Keep remaining BUY Shares in Buy Heap
             if(order->getRemainingShares() > 0 && order->isActive()){
                 buyHeap->insertOrder(order);
@@ -621,6 +637,7 @@ class MatchingEngine{
         }
         // Check if Order is Sell Order
         else if(order->type == OrderType::SELL){
+            OrderQueue skipped;
             while(order->getRemainingShares() > 0 && !(buyHeap->isEmpty())){
                 Order* topBuy = buyHeap->getTop();
                 // If top is inactive, remove it 
@@ -634,7 +651,8 @@ class MatchingEngine{
                 }
                 // Skip Self Trading
                 if(order->getUser() == topBuy->getUser()){
-                    break;
+                    skipped.enqueue(buyHeap->removeTop());
+                    continue;
                 }
                 // Remove Top & Match Orders
                 buyHeap->removeTop();
@@ -645,6 +663,10 @@ class MatchingEngine{
                 } else {
                     table->remove(topBuy->getOrderID());
                 }
+            }
+            // Reinsert Skipped Orders Back into Buy Heap
+            while(!skipped.isEmpty()){
+                buyHeap->insertOrder(skipped.dequeue());
             }
             // Keep Remaining SELL Shares in Sell Heap
             if((order->getRemainingShares() > 0) && (order->isActive())) {
@@ -669,7 +691,7 @@ class MatchingEngine{
 };
 
 // Custom Linked List For Orders
-class LinkedList{
+class OrderLinkedList{
     private:
     class Node{
     public:
@@ -680,7 +702,7 @@ class LinkedList{
     Node* head;
     Node* tail;
 public:
-    LinkedList() : head(nullptr), tail(nullptr) {}
+    OrderLinkedList() : head(nullptr), tail(nullptr) {}
     bool empty() const { return head == nullptr; }
     void push_back(Order* order){
         Node* newNode = new Node(order);
@@ -715,11 +737,6 @@ public:
             tail->next = nullptr;
         }
     }
-    void destruct(){
-        while(!empty()){
-            pop_back();
-        }
-    }
     Order* search(int orderID){
         Node* current = head;
         while(current){
@@ -738,15 +755,16 @@ public:
             current = current->next;
         }
     }
-    ~LinkedList() {
-        Node* current = head;
-        while (current != nullptr) {
-            Node* next = current->next;
-            delete current;
-            current = next;
+    void destruct(){
+        while(!empty()){
+            Node* next = head->next;
+            delete head->order;
+            delete head;
+            head = next;
         }
-        head = tail = nullptr;
+        tail = nullptr;
     }
+    ~OrderLinkedList() { destruct(); }
 };
 
 // Handles Incoming Orders
@@ -756,7 +774,7 @@ class OrderManager{
     OrderQueue* incomingOrders;
     HashTable* orderTable;
     MatchingEngine* engine;
-    LinkedList allOrders;
+    OrderLinkedList allOrders;
     OrderManager(){
         incomingOrders = new OrderQueue();
         orderTable = new HashTable();
@@ -766,7 +784,6 @@ class OrderManager{
         delete incomingOrders; 
         delete orderTable; 
         delete engine;
-        // Replace with destruct() if using LinkedList
         allOrders.destruct();
     }
     void restoreOrder(Order* order){
@@ -777,6 +794,10 @@ class OrderManager{
         engine->restoreOpenOrder(order);
     }
     void placeBuyOrder(User* user, double price, int shares){
+        if(price <= 0 || shares <= 0){
+            cout<<"Price and Shares must be Positive!\n";
+            return;
+        }
         Order* newOrder = new Order(user, OrderType::BUY, price, shares);
         allOrders.push_back(newOrder);
         incomingOrders->enqueue(newOrder);
@@ -784,6 +805,10 @@ class OrderManager{
         processPendingOrders();
     }
     void placeSellOrder(User* user, double price, int shares){
+        if(price <= 0 || shares <= 0){
+            cout<<"Price and Shares must be Positive!\n";
+            return;
+        }
         Order* newOrder = new Order(user, OrderType::SELL, price, shares);
         allOrders.push_back(newOrder);
         incomingOrders->enqueue(newOrder);
@@ -803,6 +828,7 @@ class OrderManager{
     }
     bool cancelOrder(Order* order){
         if(order == nullptr || !order->isActive() || order->getRemainingShares() <= 0) {
+            cout<<"Invalid Order for Cancellation!\n";
             return false;
         }
         orderTable->remove(order->getOrderID());
@@ -1019,63 +1045,41 @@ class StockExchange{
             printf("7. Cancel Order\n");
             printf("8. Search Order by ID\n");
             printf("9. Log Out\n");
-            printf("Enter Choice: ");
-            cin>>ch;
-            cin.ignore();
+            ch = readInt("Enter Choice: ", 1, 9);
             flag = false;
             switch (ch){
             case 1:
-                flag = false;
-                do{
-                    printf("Enter Amount to Deposit: ");
-                    cin>>amount;
-                    if(amount > 0){
-                        flag = true;
-                    } else {
-                        printf("Amount must be Positive!\n");
-                    }
-                }while(!flag);
-                cin.ignore();
+                amount = enterAmount("Enter Amount to Deposit: ");
                 try{
                     loggedInUser->userDeposit(amount);
-                } catch (runtime_error &e){
-                    cout<<"Error Occured: "<<e.what()<<endl;
+                    printf("%.4f Deposited! Balance: %.4f\n", amount, loggedInUser->getUserBal());
+                    saveData(users);
+                } catch(const runtime_error &e){
+                    printf("Error Occured: %s", e.what());
                 }
-                printf("%f Deposited!\n", amount);
-                saveData(users);
                 break;
             case 2:
-                flag = false;
-                do{
-                    printf("Enter Amount to Withdraw: ");
-                    cin>>amount;
-                    if(amount > 0){
-                        flag = true;
-                    } else {
-                        printf("Amount must be Positive!\n");
-                    }
-                }while(!flag);
-                cin.ignore();
+                amount = enterAmount("Enter Amount to Withdraw: ");
                 try{
                     loggedInUser->userWithdraw(amount);
-                } catch (runtime_error &e){
-                    cout<<"Error Occured: "<<e.what()<<endl;
+                    printf("%.4f Withdrawn! Balance: %.4f\n", amount, loggedInUser->getUserBal());
+                    saveData(users);
+                } catch(const runtime_error &e){
+                    printf("Error Occured: %s", e.what());
                 }
-                printf("%f Withdrawn!\n", amount);
-                saveData(users);
                 break;
             case 3:
                 enterPrice(price);
                 enterShares(shares);
-                cin.ignore();
                 manager->placeBuyOrder(loggedInUser, price, shares);
+                printf("Buy Order Placed!\n");
                 saveData(users);
                 break;
             case 4:
                 enterPrice(price);
                 enterShares(shares);
-                cin.ignore();
                 manager->placeSellOrder(loggedInUser, price, shares);
+                printf("Sell Order Placed!\n");
                 saveData(users);
                 break;
             case 5:
@@ -1085,39 +1089,32 @@ class StockExchange{
                 displayTradeHistory();
                 break;
             case 7: {
-                printf("Enter Order ID: ");
-                cin>>searchOID;
-                cin.ignore();
-                Order* searchOrder = manager->findOrder(searchOID);
-                if(searchOrder->getUser() == loggedInUser){
-                    if(searchOrder != nullptr){
-                        searchOrder->displayOrder();
-                        manager->cancelOrder(searchOrder);
-                        printf("Order Cancelled\n");
-                        saveData(users);
-                    } else {
-                        printf("Order Not Found!\n");
-                    }
+                searchOID = readInt("Enter Order ID (Digits Only): ", 0);
+                Order* o = manager->findOrder(searchOID);
+                if(o == nullptr || o->getUser() != loggedInUser){
+                    printf("Order Not Found!\n");
+                } else if(manager->cancelOrder(o)){
+                    printf("Order Cancelled\n");
+                    saveData(users);
+                } else {
+                    printf("Order could not be cancelled.\n");
                 }
                 break;
             }
             case 8: {
-                printf("Enter Order ID: ");
-                cin>>searchOID;
-                cin.ignore();
+                searchOID = readInt("Enter Order ID (Digits Only): ", 0);
                 Order* searchOrder = manager->findOrder(searchOID);
-                if(searchOrder->getUser() == loggedInUser){                
-                    if(searchOrder != nullptr){
-                        printf("Order Found!\n");
-                        searchOrder->displayOrder();
-                    } else {
-                        printf("Order Not Found!\n");
-                    }
+                if(searchOrder == nullptr || searchOrder->getUser() != loggedInUser){
+                    printf("Order Not Found!\n");
+                } else {
+                    printf("Order Found!\n");
+                    searchOrder->displayOrder();
                 }
                 break;
             }
             case 9:
                 printf("Logging Out...\n");
+                loggedInUser = nullptr;
                 break;
             default:
                 printf("Invalid Option! Try Again\n");
@@ -1152,8 +1149,6 @@ int main(){
     return 0;
 }
 
-// Global Defined Functions
-
 // Main Starting Menu
 void mainMenu(StockExchange &exc, UserLinkedList &users){
     int ch;
@@ -1163,13 +1158,15 @@ void mainMenu(StockExchange &exc, UserLinkedList &users){
         printf("1. Login\n");
         printf("2. Create Account\n");
         printf("3. Exit\n");
-        printf("Enter Choice: ");
-        cin>>ch;
-        cin.ignore();
+        ch = readInt("Enter Choice: ", 1, 3);
         switch(ch){
-            case 1:
+            case 1: {
                 loggedInUser = login(users);
+                if ( loggedInUser != nullptr ) {
+                    exc.displayMenu(loggedInUser, users);
+                }
                 break;
+            }
             case 2:
                 createAccount(users);
                 exc.saveData(users);
@@ -1186,19 +1183,25 @@ void mainMenu(StockExchange &exc, UserLinkedList &users){
 void createAccount(UserLinkedList &users){
     string n, p, cp;
     double bal;
-    bool usernameFlag = false;
+    bool taken = false;
+    // Username Input
     do{
     printf("Enter a Unique Username: ");
     getline(cin, n);
+    taken = false;
     // Verify Username
     if(users.size() == 0){
         users.forEach([&](User* user) {
             if(toLower(user->getName()) == toLower(n)){
-                usernameFlag = true;
+                taken = true;
             }
         });
+    } else if(n.empty()) {
+        cout<<"Username Cannot Be Empty!\n";
+        taken = true;
     }
-    }while(!usernameFlag);
+    }while(taken);
+    // Password Input
     do{
         printf("Enter New Password: ");
         getline(cin, p);
@@ -1207,17 +1210,21 @@ void createAccount(UserLinkedList &users){
         if(cp != p){
             printf("Passwords Do Not Match!\n");
         }
-    }while(cp != p);
+        else if(p.empty()){
+            printf("Password Cannot Be Empty!\n");
+            cp = p + "x"; // Force Loop to Continue
+        }
+    } while (cp != p);
+    // Balance Input
     printf("Continue without Balance to initialize with 0.00\n");
-    do{
+    do {
         printf("Enter Balance to Deposit: ");
         cin>>bal;
         cin.ignore();
         if(bal < 0){
             printf("\n\nBalance must be Positive! Try Again\n\n");
         }
-    }while(bal < 0);
-    cin.ignore();
+    } while (bal < 0);
     User* newUser = new User(n, p, bal);
     users.push_back(newUser);
 }
@@ -1225,17 +1232,21 @@ void createAccount(UserLinkedList &users){
 User* login(UserLinkedList &users){
     string n, p;
     int exitChoice;
+    User* found = nullptr;
     do{
         printf("Enter Username: ");
         getline(cin, n);
         printf("Enter Password: ");
         getline(cin, p);
         users.forEach([&](User* u) {
-            if(toLower(u->getName()) == toLower(n) && u->getPassword() == p){
+            if(found == nullptr && toLower(u->getName()) == toLower(n) && u->getPassword() == p){
                 printf("Logged In!\n");
-                return u;
+                found = u;
             }
         });
+        if(found != nullptr){ 
+            return found;
+        }
         printf("Invalid Credentials\n");
         printf("1. Try Again\n");
         printf("2. Exit\n");
