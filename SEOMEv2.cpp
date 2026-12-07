@@ -853,6 +853,17 @@ class FileHandler{
     string orderFilePath = "orders.txt";
     string tradeFilePath = "trades.txt";
     
+    // Helper Functions
+    static int countSeparators(const string &line, char sep){
+        int n = 0;
+        for(size_t i = 0; i < line.size(); i++) { 
+            if(line[i] == sep) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     public:
     // Save Users
     void saveUsers(UserLinkedList &users){
@@ -923,19 +934,26 @@ class FileHandler{
         }
         string line;
         while(getline(file, line)){
+            if(trimString(line).empty()) {
+                continue;
+            }
+            if(countSeparators(line, separator) != 3){
+                printf("Skipping Invalid User Data Format: %s\n", line.c_str());
+                continue;
+            }
             stringstream ss(line);
             string id, name, password, balance;
             getline(ss, id, separator);
             getline(ss, name, separator);
             getline(ss, password, separator);
             getline(ss, balance, separator);
-            User* user = new User(
-                stoi(id),
-                name,
-                password,
-                stod(balance)
-            );
-            users.push_back(user);
+            try{
+                int uid = stoi(id);
+                double bal = stod(balance);
+                users.push_back(new User(uid, name, password, bal));
+            } catch(const exception&){
+                printf("Skipping Corrupt User Record: %s\n", line.c_str());
+            }
         }
         file.close();
     }
@@ -947,6 +965,13 @@ class FileHandler{
         }
         string line;
         while(getline(file, line)){
+            if(trimString(line).empty()) {
+                continue;
+            }
+            if(countSeparators(line, separator) != 7){
+                printf("Skipping Invalid Order Data Format: %s\n", line.c_str());
+                continue;
+            }
             stringstream ss(line);
             string id, userID, type, price, shares, remaining, sequence, active;
             getline(ss, id, separator);
@@ -957,55 +982,67 @@ class FileHandler{
             getline(ss, remaining, separator);
             getline(ss, sequence, separator);
             getline(ss, active, separator);
-            User* owner = nullptr;
-            users.forEach([&](User* user) {
-                if(user->getUserID() == stoi(userID)){
-                    owner = user;
+            try{
+                int oid = stoi(id), uid = stoi(userID);
+                double p = stod(price);
+                int sh = stoi(shares), rem = stoi(remaining), seq = stoi(sequence);
+                bool act = stoi(active) != 0;
+                if((type != "BUY" && type != "SELL") || p <= 0 || sh <= 0 || rem < 0 || rem > sh) {
+                    throw runtime_error("Invalid Values");
                 }
-            });
-            if(owner == nullptr) continue;
-            OrderType orderType = (type == "BUY" ? OrderType::BUY : OrderType::SELL);
-            Order* order = new Order(
-                owner,
-                orderType,
-                stod(price),
-                stoi(shares),
-                stoi(id),
-                stoi(sequence),
-                stoi(remaining),
-                stoi(active) != 0
-            );
-            manager->restoreOrder(order);
+                User* owner = nullptr;
+                users.forEach([&](User* u){
+                    if(owner == nullptr && u->getUserID() == uid) {
+                        owner = u;
+                    }
+                });
+                if(owner == nullptr) {
+                    throw runtime_error("unknown user");
+                }
+                OrderType t = (type == "BUY") ? OrderType::BUY : OrderType::SELL;
+                manager->restoreOrder(new Order(owner, t, p, sh, oid, seq, rem, act));
+            } catch(const exception&){
+                printf("Skipping Corrupt Order Record: %s\n", line.c_str());
+            }
         }
         file.close();
     }
     // Load Trades
     void loadTrades(OrderManager* manager){
         ifstream file(tradeFilePath);
-        if(!file.is_open()) return;
+        if(!file.is_open()) {
+            return;
+        }
         string line;
         while(getline(file, line)){
+            if(trimString(line).empty()) {
+                continue;
+            }
+            if(countSeparators(line, separator) != 5){
+                printf("Skipping Invalid Trade Data Format: %s\n", line.c_str());
+                continue;
+            }
             stringstream ss(line);
-            string id, buyID, sellID;
-            string price, quantity, timestamp;
+            string id, buyID, sellID, price, quantity, timestamp;
             getline(ss, id, separator);
             getline(ss, buyID, separator);
             getline(ss, sellID, separator);
             getline(ss, price, separator);
             getline(ss, quantity, separator);
             getline(ss, timestamp, separator);
-            Order* buyOrder = manager->findOrderInAllOrders(stoi(buyID));
-            Order* sellOrder = manager->findOrderInAllOrders(stoi(sellID));
-            if(buyOrder == nullptr || sellOrder == nullptr) continue;
-            Trade* trade = new Trade(
-                buyOrder,
-                sellOrder,
-                stod(price),
-                stoi(quantity),
-                stoi(id),
-                static_cast<time_t>(stoll(timestamp))
-            );
-            manager->engine->tradeLog->push_back(trade);
+            try{
+                int tid = stoi(id), qty = stoi(quantity);
+                double p = stod(price);
+                time_t ts = static_cast<time_t>(stoll(timestamp));
+                Order* b = manager->findOrderInAllOrders(stoi(buyID));
+                Order* s = manager->findOrderInAllOrders(stoi(sellID));
+                if(b == nullptr || s == nullptr || qty <= 0){
+                    throw runtime_error("Invalid Trade Data");
+                }
+                manager->engine->tradeLog->push_back(new Trade(b, s, p, qty, tid, ts));
+            } catch(const exception&){
+                printf("Skipping Corrupt Trade Record: %s\n", line.c_str());
+            }
         }
         file.close();
     }
@@ -1182,7 +1219,6 @@ void mainMenu(StockExchange &exc, UserLinkedList &users){
 // Register's a User
 void createAccount(UserLinkedList &users){
     string n, p, cp;
-    double bal;
     bool taken = false;
     // Username Input
     do{
@@ -1221,12 +1257,8 @@ void createAccount(UserLinkedList &users){
     } while (cp != p);
     // Balance Input
     printf("Continue Without Balance to Initialize with 0.00\n");
-    do {
-        bal = enterAmount("Enter Initial Balance: ");
-        if(bal < 0){
-            printf("\n\nBalance must be Positive! Try Again\n\n");
-        }
-    } while (bal < 0);
+    printf("Enter 0 to start with no balance.\n");
+    double bal = roundTo4(readDouble("Enter Initial Balance: ", 0.0, 1000000000.0));
     User* newUser = new User(n, p, bal);
     users.push_back(newUser);
 }
