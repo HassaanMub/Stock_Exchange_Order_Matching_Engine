@@ -2,5 +2,7 @@
 /tests
 project_desc.txt
 Stock_Exchange_Order_Matching_Engine_UML.drawio
-# SEOMEv2.cpp
-pendingImplementations
+SEOMEv2.exe
+pendingImplementations.txt
+testCode.cpp
+testCode.exe

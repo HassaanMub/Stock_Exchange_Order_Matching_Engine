@@ -1189,16 +1189,18 @@ void createAccount(UserLinkedList &users){
     printf("Enter a Unique Username: ");
     getline(cin, n);
     taken = false;
-    // Verify Username
-    if(users.size() == 0){
-        users.forEach([&](User* user) {
-            if(toLower(user->getName()) == toLower(n)){
-                taken = true;
-            }
-        });
-    } else if(n.empty()) {
-        cout<<"Username Cannot Be Empty!\n";
+    if(n.empty() || n.find('|') != string::npos){
+        printf("Username Cant be Empty or Contain '|'.\n");
         taken = true;
+    } else {
+        users.forEach([&](User* u){
+            if(toLower(u->getName()) == toLower(n)) {
+                taken = true;
+            }   
+        });
+        if(taken){ 
+            printf("Username Already Taken!\n");
+        }
     }
     }while(taken);
     // Password Input
@@ -1209,18 +1211,18 @@ void createAccount(UserLinkedList &users){
         getline(cin, cp);
         if(cp != p){
             printf("Passwords Do Not Match!\n");
-        }
-        else if(p.empty()){
+        } else if(p.empty()){
             printf("Password Cannot Be Empty!\n");
-            cp = p + "x"; // Force Loop to Continue
+            cp = p + "x"; // Force Looping
+        } else if(p.find('|') != string::npos){
+            printf("Password Cannot Contain '|'\n");
+            cp = p + "x"; // Force Looping
         }
     } while (cp != p);
     // Balance Input
-    printf("Continue without Balance to initialize with 0.00\n");
+    printf("Continue Without Balance to Initialize with 0.00\n");
     do {
-        printf("Enter Balance to Deposit: ");
-        cin>>bal;
-        cin.ignore();
+        bal = enterAmount("Enter Initial Balance: ");
         if(bal < 0){
             printf("\n\nBalance must be Positive! Try Again\n\n");
         }
@@ -1250,9 +1252,7 @@ User* login(UserLinkedList &users){
         printf("Invalid Credentials\n");
         printf("1. Try Again\n");
         printf("2. Exit\n");
-        printf("Enter Choice: ");
-        cin>>exitChoice;
-        cin.ignore();
+        exitChoice = readInt("Enter Choice: ", 1, 2);
         switch(exitChoice){
             case 1:
                 break;

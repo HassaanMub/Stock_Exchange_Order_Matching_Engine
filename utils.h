@@ -107,8 +107,8 @@ inline double enterAmount(const string &prompt){
 
 // Custom Minimum Functions
 template <typename T>
-inline T& minimum(const T& a, const T& b){
-    return (a < b) ? a : b;
+inline T minimum(const T a, const T b){
+    return (a < b)? a : b;
 }
 // Custom Swap Function
 template <typename T>
