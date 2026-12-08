@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <cstdlib>
 using namespace std;
 
 // Convert String to Lowercase
@@ -116,4 +117,23 @@ inline void swapItems(T &a, T &b){
     T temp = a;
     a = b;
     b = temp;
+}
+
+// Generate Salt Function
+inline unsigned long long generateSalt() {
+    unsigned long long s = 0;
+    for(int i = 0; i < 4; i++){
+        s = (s << 16) | (rand() & 0xFFFF);
+    }
+    return s;
+}
+// Hash Function (FNV-1a Hash)
+inline string hashPassword(const string &password, unsigned long long salt){
+    string input = to_string(salt) + ":" + password;
+    unsigned long long h = 14695981039346656037ULL;
+    for(size_t i = 0; i < input.size(); i++){
+        h ^= static_cast<unsigned char>(input[i]);
+        h *= 1099511628211ULL;
+    }
+    return to_string(h);
 }

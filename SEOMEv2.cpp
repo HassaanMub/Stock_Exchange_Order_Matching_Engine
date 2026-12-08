@@ -61,21 +61,43 @@ class User{
     int userID;
     string name;
     string pass;
+    unsigned long long salt;
     Account account;
     static int userCounter;
     public:
     // Basic Constructor
-    User(string n = "Guest", string password = "123", double initialBalance = 0.0): userID(userCounter++), name(n), pass(password), account(initialBalance) {}
+    User(string n = "Guest", string password = "123", double initialBalance = 0.0)
+        : userID(userCounter++), 
+        name(n), pass(password), 
+        salt(generateSalt()), 
+        account(initialBalance) {
+            pass = hashPassword(pass, salt);
+    }
     // Restoring Constructor
-    User(int id, string n, string password, double balance): userID(id), name(n), pass(password), account(balance){
-        if(userCounter <= id) userCounter = id + 1;
+    User(int id, string n, string password, unsigned long long savedSalt, double balance)
+        : userID(id), 
+        name(n), 
+        pass(password), 
+        salt(savedSalt), 
+        account(balance) {
+            if(userCounter <= id) { 
+                userCounter = id + 1;
+            }
     }
     int getUserID(){ return userID; }
     string getName(){ return name; }
-    string getPassword(){ return pass; }
     double getUserBal() { return account.getBal(); }
     void userDeposit(double amount){ account.deposit(amount); }
     double userWithdraw(double withD){ return account.withdraw(withD); }
+    unsigned long long getSalt(){ 
+        return salt;
+    }
+    bool checkPassword(const string &input){
+        return hashPassword(input, salt) == pass;
+    }
+    string getPasswordHash() { 
+        return pass;
+    }
 };
 // Static Members Declarations (SMD)
 int User::userCounter = 1;
@@ -875,8 +897,9 @@ class FileHandler{
         users.forEach([&](User* user) {
             file<<user->getUserID()<<separator
                 <<user->getName()<<separator
-                <<user->getPassword()<<separator
-                << fixed << setprecision(4) 
+                <<user->getPasswordHash()<<separator
+                <<user->getSalt()<<separator
+                <<fixed<<setprecision(4) 
                 <<user->getUserBal()<<"\n";
         });
         file.close();
@@ -937,20 +960,22 @@ class FileHandler{
             if(trimString(line).empty()) {
                 continue;
             }
-            if(countSeparators(line, separator) != 3){
+            if(countSeparators(line, separator) != 4){
                 printf("Skipping Invalid User Data Format: %s\n", line.c_str());
                 continue;
             }
             stringstream ss(line);
-            string id, name, password, balance;
+            string id, name, password, saltStr, balance;
             getline(ss, id, separator);
             getline(ss, name, separator);
             getline(ss, password, separator);
+            getline(ss, saltStr, separator);
             getline(ss, balance, separator);
             try{
                 int uid = stoi(id);
+                unsigned long long s = stoull(saltStr);
                 double bal = stod(balance);
-                users.push_back(new User(uid, name, password, bal));
+                users.push_back(new User(uid, name, password, s, bal));
             } catch(const exception&){
                 printf("Skipping Corrupt User Record: %s\n", line.c_str());
             }
@@ -1175,6 +1200,7 @@ void createAccount(UserLinkedList &users);
 User* login(UserLinkedList &users);
 
 int main(){
+    srand(static_cast<unsigned int>(time(nullptr)));
     UserLinkedList users;
     {
         StockExchange exchange;
@@ -1213,7 +1239,9 @@ void mainMenu(StockExchange &exc, UserLinkedList &users){
                 break;
         }
     }while(ch != 3 && loggedInUser == nullptr);
-    if(ch == 3) return;
+    if(ch == 3) {
+        return;
+    }
     exc.displayMenu(loggedInUser, users);
 }
 // Register's a User
@@ -1234,7 +1262,7 @@ void createAccount(UserLinkedList &users){
                 taken = true;
             }   
         });
-        if(taken){ 
+        if (taken) { 
             printf("Username Already Taken!\n");
         }
     }
@@ -1247,10 +1275,12 @@ void createAccount(UserLinkedList &users){
         getline(cin, cp);
         if(cp != p){
             printf("Passwords Do Not Match!\n");
-        } else if(p.empty()){
+        } 
+        else if(p.empty()){
             printf("Password Cannot Be Empty!\n");
             cp = p + "x"; // Force Looping
-        } else if(p.find('|') != string::npos){
+        } 
+        else if(p.find('|') != string::npos){
             printf("Password Cannot Contain '|'\n");
             cp = p + "x"; // Force Looping
         }
@@ -1273,7 +1303,7 @@ User* login(UserLinkedList &users){
         printf("Enter Password: ");
         getline(cin, p);
         users.forEach([&](User* u) {
-            if(found == nullptr && toLower(u->getName()) == toLower(n) && u->getPassword() == p){
+            if(found == nullptr && toLower(u->getName()) == toLower(n) && u->checkPassword(p)){
                 printf("Logged In!\n");
                 found = u;
             }
