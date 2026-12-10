@@ -1064,15 +1064,16 @@ class StockExchange{
         do{
             printf("1. Deposit\n");
             printf("2. Withdraw\n");
-            printf("3. Create a Buy Order\n");
-            printf("4. Create a Sell Order\n");
-            printf("5. Display Open Orders\n");
-            printf("6. Display My Orders\n");
-            printf("7. Display Trade History\n");
-            printf("8. Cancel Order\n");
-            printf("9. Search Order by ID\n");
-            printf("10. Log Out\n");
-            ch = readInt("Enter Choice: ", 1, 10);
+            printf("3. Check Balance\n");
+            printf("4. Create a Buy Order\n");
+            printf("5. Create a Sell Order\n");
+            printf("6. Display Open Orders\n");
+            printf("7. Display My Orders\n");
+            printf("8. Display Trade History\n");
+            printf("9. Cancel Order\n");
+            printf("10. Search Order by ID\n");
+            printf("11. Log Out\n");
+            ch = readInt("Enter Choice: ", 1, 11);
             switch (ch){
             case 1:
                 amount = enterAmount("Enter Amount to Deposit: ");
@@ -1095,29 +1096,32 @@ class StockExchange{
                 }
                 break;
             case 3:
+                printf("Current Balance: %.4f\n", loggedInUser->getUserBal());
+                break;
+            case 4:
                 enterPrice(price);
                 enterShares(shares);
                 manager->placeBuyOrder(loggedInUser, price, shares);
                 printf("Buy Order Placed!\n");
                 saveData(users);
                 break;
-            case 4:
+            case 5:
                 enterPrice(price);
                 enterShares(shares);
                 manager->placeSellOrder(loggedInUser, price, shares);
                 printf("Sell Order Placed!\n");
                 saveData(users);
                 break;
-            case 5:
+            case 6:
                 displayOpenOrders();
                 break;
-            case 6:
+            case 7:
                 manager->orderTable->displayUserOrders(loggedInUser);
                 break;
-            case 7:
+            case 8:
                 displayTradeHistory();
                 break;
-            case 8: {
+            case 9: {
                 searchOID = readInt("Enter Order ID (Digits Only): ", 0);
                 Order* o = manager->findOrder(searchOID);
                 if((o == nullptr) || (o->getUser() != loggedInUser)){
@@ -1130,7 +1134,7 @@ class StockExchange{
                 }
                 break;
             }
-            case 9: {
+            case 10: {
                 searchOID = readInt("Enter Order ID (Digits Only): ", 0);
                 Order* searchOrder = manager->findOrder(searchOID);
                 if((searchOrder == nullptr) || (searchOrder->getUser() != loggedInUser)){
@@ -1141,7 +1145,7 @@ class StockExchange{
                 }
                 break;
             }
-            case 10:
+            case 11:
                 printf("Logging Out...\n");
                 loggedInUser = nullptr;
                 break;
