@@ -3,19 +3,18 @@
 #include <fstream>      // Used
 #include <sstream>      // Used
 #include <cstdlib>      // Used
-#include <cctype>       // Used
 #include <ctime>        // Used
 #include <cstdio>       // Used
 #include <iomanip>      // Used
 #include <stdexcept>    // Used
-
 //Custom Header Files
 #include "utils.h"      // Used
 using namespace std;
 
-// Forward Class Declarations
+// Forward Class Declarations in Order
 class Account;
 class User;
+class UserLinkedList;
 class Order;
 class Trade;
 class TradeLog;
@@ -23,6 +22,7 @@ class OrderQueue;
 class OrderHeap;
 class HashTable;
 class MatchingEngine;
+class OrderLinkedList;
 class OrderManager;
 class FileHandler;
 class StockExchange;
@@ -123,30 +123,6 @@ class UserLinkedList{
         } else {
             tail->next = newNode;
             tail = newNode;
-        }
-    }
-    int size() const {
-        int count = 0;
-        Node* current = head;
-        while(current){
-            count++;
-            current = current->next;
-        }
-        return count;
-    }
-    void pop_back(){
-        if(empty()) return;
-        if(head == tail){
-            delete head;
-            head = tail = nullptr;
-        } else {
-            Node* current = head;
-            while(current->next != tail){
-                current = current->next;
-            }
-            delete tail;
-            tail = current;
-            tail->next = nullptr;
         }
     }
     template <typename Function>
@@ -327,12 +303,6 @@ class TradeLog{
         }
     }
     bool isEmpty(){ return head == nullptr; }
-    void push_front(Trade* trade){
-        Node* newNode = new Node(trade);
-        newNode->next = head;
-        head = newNode;
-        if(tail == nullptr){ tail = newNode; }
-    }
     void push_back(Trade* trade){
         Node* newNode = new Node(trade);
         if(isEmpty()){
@@ -378,15 +348,16 @@ class OrderQueue{
     Node* rear;
     public:
     // Constructor
-    OrderQueue(){ front = rear = nullptr; }
+    OrderQueue(){ 
+        front = nullptr;
+        rear = nullptr;
+    }
     // Destructor
-    ~OrderQueue(){ while(!isEmpty()){ 
-        try{
-            dequeue();
-        } catch(runtime_error &e){
-            cout<<"Error Occured: "<<e.what()<<endl;
+    ~OrderQueue(){ 
+        while(!isEmpty()){ 
+            dequeue(); 
         } 
-    }}
+    }
     bool isEmpty(){ return front == nullptr; }
     void enqueue(Order* order){
         Node* newNode = new Node(order);
@@ -562,6 +533,24 @@ public:
         }
         return nullptr;
     }
+    // Display User's Orders
+    void displayUserOrders(User* user) const {
+        bool found = false;
+        for(int i = 0; i < SIZE; i++){
+            Node* temp = table[i];
+            while(temp != nullptr){
+                if(temp->order->getUser() == user){
+                    temp->order->displayOrder();
+                    cout<<"--------------------------\n";
+                    found = true;
+                }
+                temp = temp->next;
+            }
+        }
+        if(!found){
+            cout<<"No Orders Found for the Specified User.\n";
+        }
+    }
     // Hash Table Remove
     // Removes the hashtable node only
     bool remove(int orderID){
@@ -735,30 +724,6 @@ public:
             tail = newNode;
         }
    }
-   int size() const {
-        int count = 0;
-        Node* current = head;
-        while(current){
-            count++;
-            current = current->next;
-        }
-        return count;
-    }
-    void pop_back(){
-        if(empty()) return;
-        if(head == tail){
-            delete head;
-            head = tail = nullptr;
-        } else {
-            Node* current = head;
-            while(current->next != tail){
-                current = current->next;
-            }
-            delete tail;
-            tail = current;
-            tail->next = nullptr;
-        }
-    }
     Order* search(int orderID){
         Node* current = head;
         while(current){
@@ -1061,7 +1026,7 @@ class FileHandler{
                 time_t ts = static_cast<time_t>(stoll(timestamp));
                 Order* b = manager->findOrderInAllOrders(stoi(buyID));
                 Order* s = manager->findOrderInAllOrders(stoi(sellID));
-                if(b == nullptr || s == nullptr || qty <= 0){
+                if((b == nullptr) || (s == nullptr) || (qty <= 0)){
                     throw runtime_error("Invalid Trade Data");
                 }
                 manager->engine->tradeLog->push_back(new Trade(b, s, p, qty, tid, ts));
@@ -1096,19 +1061,18 @@ class StockExchange{
         printf("\n===Balance: %f===\n", loggedInUser->getUserBal());
         int ch, shares, searchOID;
         double amount, price;
-        bool flag;
         do{
             printf("1. Deposit\n");
             printf("2. Withdraw\n");
             printf("3. Create a Buy Order\n");
             printf("4. Create a Sell Order\n");
             printf("5. Display Open Orders\n");
-            printf("6. Display Trade History\n");
-            printf("7. Cancel Order\n");
-            printf("8. Search Order by ID\n");
-            printf("9. Log Out\n");
-            ch = readInt("Enter Choice: ", 1, 9);
-            flag = false;
+            printf("6. Display My Orders\n");
+            printf("7. Display Trade History\n");
+            printf("8. Cancel Order\n");
+            printf("9. Search Order by ID\n");
+            printf("10. Log Out\n");
+            ch = readInt("Enter Choice: ", 1, 10);
             switch (ch){
             case 1:
                 amount = enterAmount("Enter Amount to Deposit: ");
@@ -1148,12 +1112,15 @@ class StockExchange{
                 displayOpenOrders();
                 break;
             case 6:
+                manager->orderTable->displayUserOrders(loggedInUser);
+                break;
+            case 7:
                 displayTradeHistory();
                 break;
-            case 7: {
+            case 8: {
                 searchOID = readInt("Enter Order ID (Digits Only): ", 0);
                 Order* o = manager->findOrder(searchOID);
-                if(o == nullptr || o->getUser() != loggedInUser){
+                if((o == nullptr) || (o->getUser() != loggedInUser)){
                     printf("Order Not Found!\n");
                 } else if(manager->cancelOrder(o)){
                     printf("Order Cancelled\n");
@@ -1163,10 +1130,10 @@ class StockExchange{
                 }
                 break;
             }
-            case 8: {
+            case 9: {
                 searchOID = readInt("Enter Order ID (Digits Only): ", 0);
                 Order* searchOrder = manager->findOrder(searchOID);
-                if(searchOrder == nullptr || searchOrder->getUser() != loggedInUser){
+                if((searchOrder == nullptr) || (searchOrder->getUser() != loggedInUser)){
                     printf("Order Not Found!\n");
                 } else {
                     printf("Order Found!\n");
@@ -1174,7 +1141,7 @@ class StockExchange{
                 }
                 break;
             }
-            case 9:
+            case 10:
                 printf("Logging Out...\n");
                 loggedInUser = nullptr;
                 break;
@@ -1182,7 +1149,7 @@ class StockExchange{
                 printf("Invalid Option! Try Again\n");
                 break;
             }
-        }while(ch != 9);
+        }while(ch != 10);
     }
     // Display All Open Orders 
     void displayOpenOrders(){ manager->orderTable->display(); }
@@ -1200,8 +1167,10 @@ void createAccount(UserLinkedList &users);
 User* login(UserLinkedList &users);
 
 int main(){
+    // Seed Random Number Generator
     srand(static_cast<unsigned int>(time(nullptr)));
     UserLinkedList users;
+    // Independent Scope to Ensure Destructor is Called Before Program Exit
     {
         StockExchange exchange;
         exchange.loadData(users);
@@ -1239,10 +1208,6 @@ void mainMenu(StockExchange &exc, UserLinkedList &users){
                 break;
         }
     }while(ch != 3 && loggedInUser == nullptr);
-    if(ch == 3) {
-        return;
-    }
-    exc.displayMenu(loggedInUser, users);
 }
 // Register's a User
 void createAccount(UserLinkedList &users){
